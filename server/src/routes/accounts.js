@@ -1,3 +1,4 @@
+import { notifyActivation } from "../services/activationNotice.js";
 import { randomBytes, createHash } from "node:crypto";
 import { enabled, changeAccess, isEnabled, revision } from "../services/publisherAccess.js";
 import { publishers, recordActivity } from "../services/publishers.js";
@@ -110,11 +111,15 @@ router.post("/reset-password", throttle, async (req, res) => {
   const match = { ...(Model === Admin ? enabled : {}), linkDigest: digest(token), pendingInvite: mode === "invite" ? true : { $ne: true } };
   if (!await Model.exists({ ...match, linkExpiry: { $gt: new Date() } })) return invalid();
   const passwordHash = await hashPassword(password);
+  const acceptedAt = new Date();
   const updated = await Model.findOneAndUpdate({ ...match, linkExpiry: { $gt: new Date() } },
-    { $set: { passwordHash, passwordChangedAt: new Date(), pendingInvite: false },
+    { $set: { passwordHash, passwordChangedAt: acceptedAt, pendingInvite: false },
       $unset: { linkDigest: 1, linkExpiry: 1 } });
   if (!updated) return invalid();
-  if (mode === "invite" && Model === Admin) await recordActivity(updated._id, "Invitation accepted", "Publisher");
+  if (mode === "invite" && Model === Admin && updated.role === "PUBLISHER") {
+    await recordActivity(updated._id, "Invitation accepted", "Publisher");
+    void notifyActivation(updated.email, acceptedAt);
+  }
   res.json({ message: "Password saved. Sign in with your new password." });
 });
 export default router;

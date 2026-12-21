@@ -32,9 +32,16 @@ test("local role, ownership and recovery flows with simulated storage and email"
   const reader = createUserToken(user);
   const book = { storyId: "fixture-" + randomBytes(16).toString("hex"), pages: [{ id: 1, text: "Hello" }], status: "draft" };
   const path = "stories/" + book.storyId;
+  process.env.ADMIN_NOTIFY_EMAIL = "owner@example.test";
+  const notices = [];
   const mail = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(url, "https://api.resend.com/emails");
+    const message = JSON.parse(options.body);
+    if (message.to[0] === "owner@example.test") {
+      notices.push(message);
+      return { ok: true };
+    }
     mail.push(new URL(JSON.parse(options.body).text.split("\n")[2]));
     return { ok: true };
   });
@@ -107,8 +114,15 @@ test("local role, ownership and recovery flows with simulated storage and email"
     assert.equal((await reset(first)).status, 400);
     const data = { ...Object.fromEntries(new URLSearchParams(mail[1].hash.slice(1))), password };
     assert.equal((await reset({ ...data, kind: "reader" })).status, 400);
+    assert.equal(notices.length, 0);
     assert.equal((await reset(data)).status, 200);
     assert.equal((await reset(data)).status, 400);
+    assert.equal(notices.length, 1);
+    assert.deepEqual(notices[0].to, ["owner@example.test"]);
+    assert.ok(notices[0].text.includes(email));
+    assert.match(notices[0].text, /Status: Active/);
+    assert.ok(!JSON.stringify(notices).includes(data.token));
+    assert.ok(!JSON.stringify(notices).includes(password));
   });
   const login = await call("admin/auth/login", null, "POST", { email, password });
   assert.equal(login.status, 200);
@@ -151,6 +165,7 @@ test("local role, ownership and recovery flows with simulated storage and email"
     const data = { ...Object.fromEntries(new URLSearchParams(mail.at(-1).hash.slice(1))), password };
     assert.equal((await reset({ ...data, kind: "staff" })).status, 400);
     assert.equal((await reset(data)).status, 200);
+    assert.equal(notices.length, 1);
     assert.equal((await call("stories", reader)).status, 401);
     assert.equal((await reset(data)).status, 400);
   });

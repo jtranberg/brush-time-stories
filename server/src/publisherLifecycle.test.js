@@ -29,9 +29,16 @@ test("publisher lifecycle using a disposable MongoDB database", { skip: !uri }, 
   await once(server, "listening");
   t.after(() => server.close());
   const request = globalThis.fetch;
+  process.env.ADMIN_NOTIFY_EMAIL = "owner@example.test";
+  const notices = [];
   const mail = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(url, "https://api.resend.com/emails");
+    const message = JSON.parse(options.body);
+    if (message.to[0] === "owner@example.test") {
+      notices.push(message);
+      throw new Error("Simulated provider outage");
+    }
     mail.push(Object.fromEntries(new URLSearchParams(new URL(JSON.parse(options.body).text.split("\n")[2]).hash.slice(1))));
     return { ok: true };
   });
@@ -109,7 +116,13 @@ test("publisher lifecycle using a disposable MongoDB database", { skip: !uri }, 
     assert.equal((await invite(false)).status, 409);
     assert.equal((await invite(true)).status, 200);
     assert.equal((await redeem(old)).status, 400);
+    assert.equal(notices.length, 0);
+    const warnings = t.mock.method(console, "warn", () => {});
     assert.equal((await redeem(mail.at(-1))).status, 200);
+    assert.equal(notices.length, 1);
+    assert.ok(notices[0].text.includes(target));
+    assert.ok(warnings.mock.callCount() > 0);
+    warnings.mock.restore();
     assert.equal((await call("stories/other/assign", admin, { email: target })).status, 204);
   });
 });
