@@ -77,6 +77,8 @@ function Login() {
             </p>
           )}
         </form>
+        <p><a href="/forgot-password">Forgot password?</a></p>
+        <p><a href="/publisher">Publisher or administrator sign-in</a></p>
 
         <p className="user-auth-switch">
           New to BrushTime? <a href="/register">Create an account</a>

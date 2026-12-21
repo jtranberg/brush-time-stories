@@ -16,7 +16,7 @@ export default async function requireAdmin(req, res, next) {
 
     const decoded = verifyAdminToken(token);
 
-    if (!decoded?.adminId || decoded.role !== "ADMIN") {
+    if (!decoded?.adminId || !["ADMIN", "PUBLISHER"].includes(decoded.role)) {
       return res.status(401).json({
         success: false,
         message: "Invalid admin token.",
@@ -25,7 +25,7 @@ export default async function requireAdmin(req, res, next) {
 
     const admin = await Admin.findById(decoded.adminId);
 
-    if (!admin) {
+    if (!admin || decoded.role !== admin.role || admin.pendingInvite || (decoded.version ?? 0) !== (admin.passwordChangedAt?.getTime() ?? 0)) {
       return res.status(401).json({
         success: false,
         message: "Admin account no longer exists.",

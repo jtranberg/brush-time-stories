@@ -94,6 +94,7 @@ function Register() {
             placeholder="Enter password again"
           />
 
+          <label><input type="checkbox" required /> I am an adult. I agree to the <a href="/terms" target="_blank" rel="noreferrer">terms</a> and have read the <a href="/privacy" target="_blank" rel="noreferrer">privacy notice</a>.</label>
           <button type="submit" disabled={loading}>
             {loading ? "Creating account..." : "Create Account"}
           </button>

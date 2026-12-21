@@ -1,3 +1,6 @@
+import Accounts from "./Accounts";
+import StoryImage from "./StoryImage";
+import { authorization } from "./utils/storyAccess";
 import { useCallback, useEffect, useRef, useState } from "react";
 import StoryUpload from "./components/StoryUpload";
 import AdminLogin from "./pages/AdminLogin";
@@ -96,6 +99,7 @@ function AdminApp() {
     window.speechSynthesis.cancel();
 
     setAdmin(null);
+    setStories([]);
     setSelectedStory(null);
     setCurrentPageIndex(0);
     setElapsedSeconds(0);
@@ -117,7 +121,7 @@ function AdminApp() {
         setLoadingStories(true);
       }
 
-      const response = await fetch(`${API_URL}/api/stories`);
+      const response = await fetch(`${API_URL}/api/stories?view=staff`, { headers: authorization(true) });
       const data = await response.json();
 
       if (!response.ok) {
@@ -155,9 +159,10 @@ function AdminApp() {
      ========================================================= */
 
   useEffect(() => {
+    if (!admin) return;
     let cancelled = false;
 
-    fetch(`${API_URL}/api/stories`)
+    fetch(`${API_URL}/api/stories?view=staff`, { headers: authorization(true) })
       .then((response) => {
         if (!response.ok) {
           throw new Error("Unable to load stories.");
@@ -184,7 +189,7 @@ function AdminApp() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [admin]);
 
   /* =========================================================
      PLAYBACK TIMER
@@ -383,7 +388,7 @@ function AdminApp() {
      ========================================================= */
 
   async function handleDeleteStory(story) {
-    const confirmed = window.confirm(`Delete "${story.title}"?`);
+    const confirmed = window.confirm(`Permanently delete "${story.title}" and its pages for all readers? To hide it instead, cancel and choose Unpublish.`);
 
     if (!confirmed) {
       return;
@@ -392,6 +397,7 @@ function AdminApp() {
     try {
       const response = await fetch(`${API_URL}/api/stories/${story.id}`, {
         method: "DELETE",
+        headers: authorization(true),
       });
 
       const data = await response.json();
@@ -470,7 +476,7 @@ function AdminApp() {
 
           <div className="story-stage">
             <div className="story-page">
-              <img
+              <StoryImage staff
                 src={getAssetUrl(currentPage.image)}
                 alt={`${selectedStory.title} page ${currentPageIndex + 1}`}
               />
@@ -607,6 +613,7 @@ function AdminApp() {
           </p>
         </div>
 
+        {admin.role === "ADMIN" && <Accounts invite />}
         <StoryUpload onUploadComplete={() => loadStories(false)} />
 
         <div className="story-library">
@@ -629,7 +636,7 @@ function AdminApp() {
               <article className="story-card" key={story.id}>
                 <div className="story-cover">
                   {coverImage && (
-                    <img src={getAssetUrl(coverImage)} alt={story.title} />
+                    <StoryImage staff src={getAssetUrl(coverImage)} alt={story.title} />
                   )}
                 </div>
 
@@ -642,7 +649,7 @@ function AdminApp() {
 
                     <h3>{story.title}</h3>
 
-                    <p>Ready for BrushTime playback.</p>
+                    <p>{story.status === "published" ? "Published" : "Private draft"}</p>
                   </div>
 
                   <button
@@ -653,6 +660,32 @@ function AdminApp() {
                     Open Story
                   </button>
 
+                  {admin.role === "ADMIN" && story.assignable && (
+                    <button className="secondary-button" type="button" onClick={async () => {
+                      const email = window.prompt("Active publisher email for " + story.title)?.trim();
+                      if (!email || !window.confirm("Give " + email + " control of " + story.title + ", including deletion?")) return;
+                      try {
+                        const response = await fetch(API_URL + "/api/stories/" + encodeURIComponent(story.id) + "/assign", {
+                          method: "POST", headers: { ...authorization(true), "Content-Type": "application/json" },
+                          body: JSON.stringify({ email }),
+                        });
+                        if (!response.ok) throw new Error((await response.json()).message);
+                        await loadStories(false);
+                      } catch (error) { window.alert(error.message || "Assignment failed."); }
+                    }}>Assign publisher</button>
+                  )}
+                  <button type="button" className="secondary-button" onClick={async () => {
+                    const status = story.status === "published" ? "draft" : "published";
+                    if (status === "published" && !window.confirm("Make this book available to all signed-in readers?")) return;
+                    try {
+                      const result = await fetch(API_URL + "/api/stories/" + encodeURIComponent(story.id), {
+                        method: "PATCH", headers: { ...authorization(true), "Content-Type": "application/json" },
+                        body: JSON.stringify({ status }),
+                      });
+                      if (!result.ok) throw new Error();
+                      await loadStories(false);
+                    } catch { window.alert("Unable to change publication status."); }
+                  }}>{story.status === "published" ? "Unpublish" : "Publish"}</button>
                   <button
                     className="secondary-button delete-story-button"
                     type="button"

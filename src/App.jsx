@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import Accounts from "./Accounts";
+import Notice from "./Notice";
 import AdminApp from "./AdminApp";
 import Home from "./Home";
 import StoryPlayer from "./StoryPlayer";
@@ -6,12 +8,23 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import { getCurrentUser } from "./utils/userAuth";
 
-function App() {
+export default function App() {
+  return <>
+    <Routes />
+    <footer style={{ textAlign: "center", padding: "1rem", background: "white", color: "#15334b" }}>
+      <a href="/privacy">Privacy</a> · <a href="/terms">Reader and publisher terms</a>
+    </footer>
+  </>;
+}
+
+function Routes() {
   const path = window.location.pathname;
   const [sessionStatus, setSessionStatus] = useState("checking");
 
-  const isPublicRoute = path === "/login" || path === "/register";
-  const isAdminRoute = path.startsWith("/admin");
+  const notice = ["/privacy", "/terms"].includes(path);
+  const recovery = ["/forgot-password", "/reset-password"].includes(path);
+  const isPublicRoute = notice || recovery || path === "/login" || path === "/register";
+  const isAdminRoute = path.startsWith("/admin") || path === "/publisher";
 
   useEffect(() => {
     if (isPublicRoute || isAdminRoute) {
@@ -37,6 +50,8 @@ function App() {
     };
   }, [isPublicRoute, isAdminRoute]);
 
+  if (notice) return <Notice />;
+  if (recovery) return <Accounts />;
   if (path === "/login") {
     return <Login />;
   }
@@ -69,5 +84,3 @@ function App() {
 
   return <Home />;
 }
-
-export default App;

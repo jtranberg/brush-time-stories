@@ -37,6 +37,9 @@ const userSchema = new mongoose.Schema(
       default: null,
     },
 
+    linkDigest: { type: String, select: false },
+    linkExpiry: { type: Date, select: false },
+    pendingInvite: { type: Boolean, default: false },
     passwordChangedAt: {
       type: Date,
       default: null,

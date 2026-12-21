@@ -11,6 +11,7 @@ import mongoose from "mongoose";
 
 import { processPdf } from "./services/pdfProcessor.js";
 import { extractPdfText } from "./services/textExtractor.js";
+import Admin from "./models/Admin.js";
 import Story from "./models/Story.js";
 
 import {
@@ -23,6 +24,9 @@ import {
 
 import { r2, R2_BUCKET_NAME } from "./services/r2Client.js";
 
+import { randomUUID } from "node:crypto";
+import { requireStaff, onlyAdmin, readStory, visibility } from "./middleware/access.js";
+import accounts, { throttle } from "./routes/accounts.js";
 import adminAuthRoutes from "./routes/adminAuthRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 
@@ -30,20 +34,6 @@ const app = express();
 const PORT = process.env.PORT || 5050;
 
 const MONGODB_URI = process.env.MONGODB_URI;
-
-if (!MONGODB_URI) {
-  throw new Error("Missing MONGODB_URI");
-}
-
-mongoose
-  .connect(MONGODB_URI)
-  .then(() => {
-    console.log("MongoDB connected");
-  })
-  .catch((error) => {
-    console.error("MongoDB connection failed:", error);
-    process.exit(1);
-  });
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -92,7 +82,12 @@ app.use(
 
 app.use(express.json());
 
-app.use("/processed", express.static(processedDirectory));
+app.use("/api", (req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
+app.use(["/api/auth/login", "/api/admin/auth/login", "/api/auth/register"], throttle);
+app.use("/api/accounts", accounts);
 app.use("/api/admin/auth", adminAuthRoutes);
 app.use("/api/auth", authRoutes);
 
@@ -106,7 +101,7 @@ const storage = multer.diskStorage({
   },
 
   filename: (req, file, callback) => {
-    const timestamp = Date.now();
+    const timestamp = randomUUID();
 
     const safeName = file.originalname
       .replace(/\s+/g, "-")
@@ -144,106 +139,9 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-app.get("/api/r2-test", async (req, res, next) => {
-  try {
-    const result = await r2.send(
-      new ListObjectsV2Command({
-        Bucket: R2_BUCKET_NAME,
-      }),
-    );
-
-    return res.json({
-      success: true,
-      bucket: R2_BUCKET_NAME,
-      objectCount: result.KeyCount ?? 0,
-      objects: result.Contents ?? [],
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get("/api/mongo-test", async (req, res, next) => {
-  try {
-    const db = mongoose.connection.db;
-
-    if (!db) {
-      throw new Error("MongoDB database connection is not ready.");
-    }
-
-    const collection = db.collection("connection-tests");
-
-    const testDocument = {
-      message: "BrushTime MongoDB test successful.",
-      createdAt: new Date(),
-    };
-
-    const insertResult = await collection.insertOne(testDocument);
-
-    const savedDocument = await collection.findOne({
-      _id: insertResult.insertedId,
-    });
-
-    return res.json({
-      success: true,
-      message: "MongoDB write/read test successful.",
-      document: savedDocument,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get("/api/r2-write-test", async (req, res, next) => {
-  try {
-    const key = `tests/brushtime-test-${Date.now()}.txt`;
-
-    await r2.send(
-      new PutObjectCommand({
-        Bucket: R2_BUCKET_NAME,
-        Key: key,
-        Body: "BrushTime R2 write test successful.",
-        ContentType: "text/plain",
-      }),
-    );
-
-    return res.json({
-      success: true,
-      message: "Test file written to R2.",
-      key,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get("/api/r2-delete-test", async (req, res, next) => {
-  try {
-    const key = "tests/brushtime-test-1786514851493.txt";
-
-    await r2.send(
-      new DeleteObjectCommand({
-        Bucket: R2_BUCKET_NAME,
-        Key: key,
-      }),
-    );
-
-    return res.json({
-      success: true,
-      message: "Test file deleted from R2.",
-      key,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-/* =========================================================
-   STORY UPLOAD + PDF PROCESSING
-   ========================================================= */
-
 app.post(
   "/api/stories/upload",
+  requireStaff,
   upload.single("story"),
   async (req, res, next) => {
     try {
@@ -361,6 +259,7 @@ app.post(
         pageCount: storyManifest.pageCount,
         pages: storyManifest.pages,
         createdAt: storyManifest.createdAt,
+        owner: req.admin._id,
         status: "draft",
       });
 
@@ -385,11 +284,12 @@ app.post(
    GET STORY LIBRARY
    ========================================================= */
 
-app.get("/api/stories/:storyId/pages/:pageId/image", async (req, res, next) => {
+app.get("/api/stories/:storyId/pages/:pageId/image", readStory, async (req, res, next) => {
   try {
     const { storyId, pageId } = req.params;
 
     const story = await Story.findOne({
+      ...visibility(req),
       storyId,
     }).lean();
 
@@ -425,7 +325,7 @@ app.get("/api/stories/:storyId/pages/:pageId/image", async (req, res, next) => {
 
     res.setHeader("Content-Type", result.ContentType || "image/png");
 
-    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.setHeader("Cache-Control", "private, no-store");
 
     result.Body.pipe(res);
   } catch (error) {
@@ -433,11 +333,34 @@ app.get("/api/stories/:storyId/pages/:pageId/image", async (req, res, next) => {
   }
 });
 
-app.delete("/api/stories/:storyId", async (req, res, next) => {
+app.post("/api/stories/:storyId/assign", requireStaff, onlyAdmin, async (req, res) => {
+  const email = req.body?.email;
+  if (typeof email !== "string" || !email.trim()) return res.sendStatus(400);
+  const publisher = await Admin.findOne({
+    email: email.trim().toLowerCase(), role: "PUBLISHER", pendingInvite: { $ne: true },
+  });
+  if (!publisher) return res.status(404).json({ message: "No active publisher found for this email." });
+  // Only legacy or personally uploaded titles may be handed over.
+  const updated = await Story.findOneAndUpdate({
+    storyId: req.params.storyId, $or: [{ owner: null }, { owner: req.admin._id }],
+  }, { $set: { owner: publisher._id } });
+  if (!updated) return res.status(409).json({ message: "Book is missing or already assigned." });
+  return res.sendStatus(204);
+});
+
+app.patch("/api/stories/:storyId", requireStaff, async (req, res) => {
+  const status = req.body?.status;
+  if (!["published", "draft"].includes(status)) return res.sendStatus(400);
+  const story = await Story.findOneAndUpdate({ storyId: req.params.storyId, ...visibility(req) }, { $set: { status } });
+  return res.sendStatus(story ? 204 : 404);
+});
+
+app.delete("/api/stories/:storyId", requireStaff, async (req, res, next) => {
   try {
     const { storyId } = req.params;
 
     const story = await Story.findOne({
+      ...visibility(req),
       storyId,
     }).lean();
 
@@ -450,31 +373,25 @@ app.delete("/api/stories/:storyId", async (req, res, next) => {
 
     const prefix = `stories/${storyId}/`;
 
-    const listedObjects = await r2.send(
-      new ListObjectsV2Command({
-        Bucket: R2_BUCKET_NAME,
-        Prefix: prefix,
-      }),
-    );
-
-    const objects =
-      listedObjects.Contents?.map((item) => ({
-        Key: item.Key,
-      })) ?? [];
-
-    if (objects.length > 0) {
-      await r2.send(
-        new DeleteObjectsCommand({
-          Bucket: R2_BUCKET_NAME,
-          Delete: {
-            Objects: objects,
-            Quiet: true,
-          },
-        }),
-      );
-    }
+    let deletedCount = 0;
+    let continuation;
+    do {
+      const page = await r2.send(new ListObjectsV2Command({
+        Bucket: R2_BUCKET_NAME, Prefix: prefix, ContinuationToken: continuation,
+      }));
+      const objects = (page.Contents || []).map(({ Key }) => ({ Key }));
+      if (objects.length) {
+        const result = await r2.send(new DeleteObjectsCommand({
+          Bucket: R2_BUCKET_NAME, Delete: { Objects: objects, Quiet: true },
+        }));
+        if (result.Errors?.length) throw new Error("Storage deletion incomplete");
+        deletedCount += objects.length;
+      }
+      continuation = page.NextContinuationToken;
+    } while (continuation);
 
     await Story.deleteOne({
+      ...visibility(req),
       storyId,
     });
 
@@ -490,7 +407,7 @@ app.delete("/api/stories/:storyId", async (req, res, next) => {
     const uploadedFiles = fs.readdirSync(uploadDirectory);
 
     for (const fileName of uploadedFiles) {
-      if (fileName.startsWith(storyId)) {
+      if (path.parse(fileName).name.replace(/[^a-zA-Z0-9-_]/g, "-") === storyId) {
         fs.rmSync(path.join(uploadDirectory, fileName), {
           force: true,
         });
@@ -501,23 +418,26 @@ app.delete("/api/stories/:storyId", async (req, res, next) => {
       success: true,
       message: "Story deleted.",
       storyId,
-      deletedR2Objects: objects.length,
+      deletedR2Objects: deletedCount,
     });
   } catch (error) {
     next(error);
   }
 });
 
-app.get("/api/stories", async (req, res, next) => {
+app.get("/api/stories", readStory, async (req, res, next) => {
   try {
-    const stories = await Story.find({}).sort({ createdAt: -1 }).lean();
+    const stories = await Story.find(visibility(req)).sort({ createdAt: -1 }).lean();
 
     const normalizedStories = stories.map((story) => ({
-      ...story,
+      ...(req.admin?.role === "ADMIN" ? {
+        assignable: !story.owner || String(story.owner) === String(req.admin._id),
+      } : {}),
+      title: story.title, pageCount: story.pageCount, status: story.status,
       id: story.storyId,
 
       pages: story.pages.map((page) => ({
-        ...page,
+        id: page.id, text: page.text,
         image: `/api/stories/${story.storyId}/pages/${page.id}/image`,
       })),
     }));
@@ -546,7 +466,7 @@ app.use((error, req, res, next) => {
 
   return res.status(500).json({
     success: false,
-    message: error.message || "Story processing failed.",
+    message: "Request could not be completed.",
   });
 });
 
@@ -554,6 +474,10 @@ app.use((error, req, res, next) => {
    SERVER
    ========================================================= */
 
-app.listen(PORT, () => {
-  console.log(`BrushTime upload service running on port ${PORT}`);
-});
+export { app };
+
+if (process.env.NODE_ENV !== "test") {
+  if (!MONGODB_URI) throw new Error("Missing MONGODB_URI");
+  await mongoose.connect(MONGODB_URI);
+  app.listen(PORT, () => console.log("BrushTime API listening on port", PORT));
+}

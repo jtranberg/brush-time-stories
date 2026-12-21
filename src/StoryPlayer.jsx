@@ -1,3 +1,5 @@
+import StoryImage from "./StoryImage";
+import { authorization } from "./utils/storyAccess";
 import { useEffect, useRef, useState } from "react";
 
 import "./StoryPlayer.css";
@@ -57,7 +59,7 @@ function StoryPlayer() {
   useEffect(() => {
     let cancelled = false;
 
-    fetch(`${API_URL}/api/stories`)
+    fetch(`${API_URL}/api/stories`, { headers: authorization() })
       .then((response) => {
         if (!response.ok) {
           throw new Error("Unable to load story.");
@@ -382,14 +384,14 @@ function StoryPlayer() {
 
         <section className="story-player-card">
           <div className="story-player-image-wrap">
-            <img
+            <StoryImage
               className="story-player-image-backdrop"
               src={getStoryImageUrl(story.id, currentPage.id)}
               alt=""
               aria-hidden="true"
             />
 
-            <img
+            <StoryImage
               className="story-player-image"
               src={getStoryImageUrl(story.id, currentPage.id)}
               alt={`${story.title} - Page ${currentPageIndex + 1}`}

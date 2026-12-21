@@ -186,6 +186,9 @@ router.patch("/password", requireUser, async (req, res) => {
 
     req.user.passwordHash = await hashPassword(newPassword);
     req.user.passwordChangedAt = new Date();
+    req.user.set({ linkDigest: undefined, linkExpiry: undefined });
+    req.user.markModified("linkDigest");
+    req.user.markModified("linkExpiry");
 
     await req.user.save();
 

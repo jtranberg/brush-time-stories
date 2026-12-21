@@ -124,3 +124,9 @@
     font-size: 1.65rem;
   }
 }
+.user-auth-form input[type="checkbox"] {
+  width: auto;
+  margin-right: .5rem;
+}
+.user-auth-card { box-sizing: border-box; color: #183a49; }
+.user-auth-card a, .admin-login-card a { color: #116082; }

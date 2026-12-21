@@ -24,7 +24,7 @@ export default async function requireUser(req, res, next) {
 
     const user = await User.findById(decoded.userId);
 
-    if (!user) {
+    if (!user || user.pendingInvite || (decoded.version ?? 0) !== (user.passwordChangedAt?.getTime() ?? 0)) {
       return res.status(401).json({
         success: false,
         message: "User account no longer exists.",

@@ -1,3 +1,4 @@
+import Story from "../models/Story.js";
 import express from "express";
 import Admin from "../models/Admin.js";
 import requireAdmin from "../middleware/requireAdmin.js";
@@ -29,7 +30,7 @@ router.post("/login", async (req, res) => {
       email: email.toLowerCase().trim(),
     });
 
-    if (!admin) {
+    if (!admin || admin.pendingInvite) {
       return res.status(401).json({
         success: false,
         message: "Invalid email or password.",
@@ -122,6 +123,9 @@ router.patch("/password", requireAdmin, async (req, res) => {
 
     req.admin.passwordHash = await hashPassword(newPassword);
     req.admin.passwordChangedAt = new Date();
+    req.admin.set({ linkDigest: undefined, linkExpiry: undefined });
+    req.admin.markModified("linkDigest");
+    req.admin.markModified("linkExpiry");
 
     await req.admin.save();
 
@@ -167,6 +171,9 @@ router.delete("/account", requireAdmin, async (req, res) => {
       });
     }
 
+    if (await Story.exists({ owner: req.admin._id })) {
+      return res.status(409).json({ message: "Resolve your book ownership before closing this account." });
+    }
     await Admin.findByIdAndDelete(req.admin._id);
 
     return res.json({

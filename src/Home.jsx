@@ -1,3 +1,5 @@
+import StoryImage from "./StoryImage";
+import { authorization } from "./utils/storyAccess";
 import { useEffect, useState } from "react";
 import { getCurrentUser, userLogout } from "./utils/userAuth";
 import "./Home.css";
@@ -65,7 +67,7 @@ function Home() {
   useEffect(() => {
     let cancelled = false;
 
-    fetch(`${API_URL}/api/stories`)
+    fetch(`${API_URL}/api/stories`, { headers: authorization() })
       .then((response) => {
         if (!response.ok) {
           throw new Error("Unable to load stories.");
@@ -156,7 +158,7 @@ function Home() {
             </>
           )}
 
-          <a href="/admin">Admin</a>
+          <a href="/publisher">Publisher login</a>
         </div>
       </header>
 
@@ -282,7 +284,7 @@ function Home() {
                 <article className="home-story-card" key={story.id}>
                   <div className="home-story-cover">
                     {coverImage && (
-                      <img src={getAssetUrl(coverImage)} alt={story.title} />
+                      <StoryImage src={getAssetUrl(coverImage)} alt={story.title} />
                     )}
 
                     <span className="home-story-time">3 min</span>

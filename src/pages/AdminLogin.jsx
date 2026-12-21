@@ -40,7 +40,7 @@ function AdminLogin({ onLogin }) {
         <div className="admin-login-heading">
           <p className="admin-login-eyebrow">BrushTime Stories</p>
 
-          <h1>Publisher Login</h1>
+          <h1>Publisher &amp; Admin Login</h1>
 
           <p className="admin-login-subtitle">
             Sign in to manage the BrushTime story library.
@@ -80,6 +80,8 @@ function AdminLogin({ onLogin }) {
             </p>
           )}
         </form>
+        <p><a href="/forgot-password?kind=staff">Forgot password?</a></p>
+        <p>Publisher access is by invitation. <a href="/login">Reader sign-in</a></p>
       </section>
     </main>
   );

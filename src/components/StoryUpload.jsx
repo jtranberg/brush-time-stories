@@ -1,3 +1,4 @@
+import { authorization } from "../utils/storyAccess";
 import { useState } from "react";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5050";
@@ -25,6 +26,7 @@ function StoryUpload({ onUploadComplete }) {
 
       const response = await fetch(`${API_URL}/api/stories/upload`, {
         method: "POST",
+        headers: authorization(true),
         body: formData,
       });
 

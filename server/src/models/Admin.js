@@ -18,9 +18,12 @@ const adminSchema = new mongoose.Schema(
     role: {
       type: String,
       default: "ADMIN",
-      enum: ["ADMIN"],
+      enum: ["ADMIN", "PUBLISHER"],
     },
 
+    linkDigest: { type: String, select: false },
+    linkExpiry: { type: Date, select: false },
+    pendingInvite: { type: Boolean, default: false },
     passwordChangedAt: {
       type: Date,
       default: null,
