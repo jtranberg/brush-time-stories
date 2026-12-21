@@ -57,7 +57,7 @@ function StoryUpload({ onUploadComplete }) {
   return (
     <section className="upload-panel">
       <div>
-        <p className="eyebrow">Publisher</p>
+        <p className="eyebrow">Story Management</p>
 
         <h2>Upload a new story.</h2>
 
