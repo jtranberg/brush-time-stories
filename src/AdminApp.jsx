@@ -1,4 +1,4 @@
-import Accounts from "./Accounts";
+import PublisherPanel from "./PublisherPanel";
 import StoryImage from "./StoryImage";
 import { authorization } from "./utils/storyAccess";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -442,6 +442,7 @@ function AdminApp() {
      STORY PLAYER
      ========================================================= */
 
+  const roleLabel = admin.role === "ADMIN" ? "Administrator" : "Publisher";
   if (selectedStory && currentPage) {
     const progress = Math.min((elapsedSeconds / storyDuration) * 100, 100);
 
@@ -451,14 +452,14 @@ function AdminApp() {
       <main className="app-shell">
         <section className="player">
           <div className="admin-toolbar">
-            <span>{admin.email}</span>
+            <span>{roleLabel} · {admin.email}</span>
 
             <button
               className="secondary-button"
               type="button"
               onClick={handleBackToHome}
             >
-              â† Back to Home
+              ← Back to Home
             </button>
 
             <button
@@ -578,7 +579,7 @@ function AdminApp() {
       <section className="hero-section">
         <div className="admin-toolbar">
           <div className="admin-toolbar-copy">
-            <span className="admin-toolbar-label">Publisher</span>
+            <span className="admin-toolbar-label">{roleLabel}</span>
             <span className="admin-toolbar-email">{admin.email}</span>
           </div>
 
@@ -613,7 +614,7 @@ function AdminApp() {
           </p>
         </div>
 
-        {admin.role === "ADMIN" && <Accounts invite />}
+        {admin.role === "ADMIN" && <PublisherPanel stories={stories} />}
         <StoryUpload onUploadComplete={() => loadStories(false)} />
 
         <div className="story-library">

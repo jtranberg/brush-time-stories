@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { accountRequest } from "./utils/storyAccess";
 import "./pages/UserAuth.css";
 
-export default function Accounts({ invite = false }) {
+export default function Accounts({ invite = false, onInvite }) {
   const reset = !invite && location.pathname === "/reset-password";
   const [params] = useState(() => new URLSearchParams(reset ? location.hash.slice(1) : location.search));
   const staff = params.get("kind") === "staff";
@@ -27,6 +27,7 @@ export default function Accounts({ invite = false }) {
       setMessage(result);
       setDone(reset);
       form.reset();
+      if (invite) onInvite?.();
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }

@@ -1,4 +1,5 @@
 import { randomBytes, createHash } from "node:crypto";
+import { publishers, recordActivity } from "../services/publishers.js";
 import express from "express";
 import User from "../models/User.js";
 import Admin from "../models/Admin.js";
@@ -42,7 +43,7 @@ async function issue(Model, account, invite) {
     _id: account._id, passwordHash: account.passwordHash,
     pendingInvite: invite ? true : { $ne: true },
   }, { $set: { linkDigest, linkExpiry: new Date(Date.now() + minutes * 60000) } });
-  if (!result.matchedCount) return;
+  if (!result.matchedCount) throw new Error("Account state changed");
   const subject = invite ? "Set up your BrushTime publisher account" :
     "Reset your BrushTime " + (staff ? "publisher or administrator" : "reader") + " password";
   try {
@@ -60,6 +61,8 @@ async function issue(Model, account, invite) {
   }
 }
 
+router.get("/publishers", requireStaff, onlyAdmin, publishers);
+
 router.post("/invite", requireStaff, onlyAdmin, throttle, async (req, res) => {
   if (!configured()) return res.status(503).json({ message: "Configure email delivery first." });
   const email = normalize(req.body?.email);
@@ -68,9 +71,11 @@ router.post("/invite", requireStaff, onlyAdmin, throttle, async (req, res) => {
   if (account && (!account.pendingInvite || account.role !== "PUBLISHER")) {
     return res.status(409).json({ message: "Staff account already active. Use password recovery." });
   }
+  const resend = Boolean(account);
   if (!account) account = await Admin.create({ email, role: "PUBLISHER", pendingInvite: true,
     passwordHash: await hashPassword(randomBytes(32).toString("hex")) });
   await issue(Admin, account, true);
+  await recordActivity(account._id, resend ? "Invitation resent" : "Invitation sent", "Admin");
   res.json({ message: "Publisher invitation sent. It expires in 24 hours." });
 });
 
@@ -99,6 +104,7 @@ router.post("/reset-password", throttle, async (req, res) => {
     { $set: { passwordHash, passwordChangedAt: new Date(), pendingInvite: false },
       $unset: { linkDigest: 1, linkExpiry: 1 } });
   if (!updated) return invalid();
+  if (mode === "invite" && Model === Admin) await recordActivity(updated._id, "Invitation accepted", "Publisher");
   res.json({ message: "Password saved. Sign in with your new password." });
 });
 export default router;

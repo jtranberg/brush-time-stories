@@ -11,6 +11,7 @@ import mongoose from "mongoose";
 
 import { processPdf } from "./services/pdfProcessor.js";
 import { extractPdfText } from "./services/textExtractor.js";
+import { recordActivity } from "./services/publishers.js";
 import Admin from "./models/Admin.js";
 import Story from "./models/Story.js";
 
@@ -263,6 +264,7 @@ app.post(
         status: "draft",
       });
 
+      if (req.admin.role === "PUBLISHER") await recordActivity(req.admin._id, "Uploaded", "Publisher", mongoStory.title);
       console.log(`Story saved to MongoDB: ${mongoStory.storyId}`);
 
       /* -----------------------------------------------------
@@ -337,14 +339,16 @@ app.post("/api/stories/:storyId/assign", requireStaff, onlyAdmin, async (req, re
   const email = req.body?.email;
   if (typeof email !== "string" || !email.trim()) return res.sendStatus(400);
   const publisher = await Admin.findOne({
-    email: email.trim().toLowerCase(), role: "PUBLISHER", pendingInvite: { $ne: true },
+    email: email.trim().toLowerCase(), role: "PUBLISHER",
   });
-  if (!publisher) return res.status(404).json({ message: "No active publisher found for this email." });
+  if (!publisher) return res.status(404).json({ message: "No publisher found. Invite this email in the Publishers panel first." });
+  if (publisher.pendingInvite) return res.status(409).json({ message: "Invitation not accepted. Wait for activation or resend from Publishers." });
   // Only legacy or personally uploaded titles may be handed over.
   const updated = await Story.findOneAndUpdate({
     storyId: req.params.storyId, $or: [{ owner: null }, { owner: req.admin._id }],
   }, { $set: { owner: publisher._id } });
   if (!updated) return res.status(409).json({ message: "Book is missing or already assigned." });
+  await recordActivity(publisher._id, "Book assigned", "Admin", updated.title);
   return res.sendStatus(204);
 });
 
@@ -352,7 +356,10 @@ app.patch("/api/stories/:storyId", requireStaff, async (req, res) => {
   const status = req.body?.status;
   if (!["published", "draft"].includes(status)) return res.sendStatus(400);
   const story = await Story.findOneAndUpdate({ storyId: req.params.storyId, ...visibility(req) }, { $set: { status } });
-  return res.sendStatus(story ? 204 : 404);
+  if (!story) return res.sendStatus(404);
+  await recordActivity(story.owner, status === "published" ? "Published" : "Unpublished",
+    req.admin.role === "ADMIN" ? "Admin" : "Publisher", story.title);
+  return res.sendStatus(204);
 });
 
 app.delete("/api/stories/:storyId", requireStaff, async (req, res, next) => {
@@ -414,6 +421,7 @@ app.delete("/api/stories/:storyId", requireStaff, async (req, res, next) => {
       }
     }
 
+    await recordActivity(story.owner, "Deleted", req.admin.role === "ADMIN" ? "Admin" : "Publisher", story.title);
     return res.json({
       success: true,
       message: "Story deleted.",

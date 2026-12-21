@@ -48,6 +48,10 @@ test("local role, ownership and recovery flows with simulated storage and email"
     const link = q => rows.find(x => x.linkDigest === q.linkDigest && x.linkExpiry > q.linkExpiry.$gt);
     t.mock.method(Model, "findOne", async q => rows.find(x => x.email === q.email && (!q.pendingInvite || !x.pendingInvite)));
     t.mock.method(Model, "updateOne", async (q, change) => {
+      if (change.$push) {
+        const target = rows.find(x => x._id === q._id);
+        target.activity = [...(target.activity || []), ...change.$push.activity.$each].slice(-15);
+      }
       Object.assign(rows.find(x => x._id === q._id), change.$set);
       return { matchedCount: 1 };
     });
@@ -61,7 +65,9 @@ test("local role, ownership and recovery flows with simulated storage and email"
   }
   const matches = q => (!q.owner || q.owner === book.owner) && (!q.status || q.status === book.status) &&
     (!q.$or || q.$or.some(x => x.owner == book.owner));
-  t.mock.method(Story, "find", q => ({ sort: () => ({ lean: async () => matches(q) ? [book] : [] }) }));
+  const query = values => ({ select: () => ({ sort: () => ({ lean: async () => values }) }) });
+  t.mock.method(Admin, "find", q => query(staff.filter(x => x.role === q.role)));
+  t.mock.method(Story, "find", q => q.owner?.$in ? query(q.owner.$in.includes(book.owner) ? [book] : []) : ({ sort: () => ({ lean: async () => matches(q) ? [book] : [] }) }));
   t.mock.method(Story, "findOne", q => ({ lean: async () => matches(q) ? book : null }));
   t.mock.method(Story, "findOneAndUpdate", async (q, change) => matches(q) ? Object.assign(book, change.$set) : null);
   t.mock.method(Story, "deleteOne", async q => assert.ok(matches(q)));
@@ -77,11 +83,26 @@ test("local role, ownership and recovery flows with simulated storage and email"
     assert.equal((await call(path, reader, "DELETE")).status, 401);
     assert.deepEqual(await list(reader), []);
   });
+  const directory = async () => (await (await call("accounts/publishers", admin)).json()).publishers;
+  await t.test("publisher panel is administrator only", async () => {
+    for (const token of [null, reader, other]) {
+      assert.ok([401, 403].includes((await call("accounts/publishers", token)).status));
+    }
+    assert.equal((await directory()).length, 1);
+  });
   await t.test("only admin invites and invitation works once", async () => {
     const invite = token => call("accounts/invite", token, "POST", { email });
     assert.equal((await invite(other)).status, 403);
     assert.equal((await invite(admin)).status, 200);
-    const data = { ...Object.fromEntries(new URLSearchParams(mail[0].hash.slice(1))), password };
+    const pending = (await directory()).find(x => x.email === email);
+    assert.equal(pending.status, "Pending");
+    assert.deepEqual(Object.keys(pending).sort(), ["activity", "books", "email", "status"]);
+    assert.equal((await call(path + "/assign", admin, "POST", { email })).status, 409);
+    assert.equal((await call(path + "/assign", admin, "POST", { email: "unknown@example.test" })).status, 404);
+    const first = { ...Object.fromEntries(new URLSearchParams(mail[0].hash.slice(1))), password };
+    assert.equal((await invite(admin)).status, 200);
+    assert.equal((await reset(first)).status, 400);
+    const data = { ...Object.fromEntries(new URLSearchParams(mail[1].hash.slice(1))), password };
     assert.equal((await reset({ ...data, kind: "reader" })).status, 400);
     assert.equal((await reset(data)).status, 200);
     assert.equal((await reset(data)).status, 400);
@@ -94,6 +115,10 @@ test("local role, ownership and recovery flows with simulated storage and email"
     assert.equal((await assign(other)).status, 403);
     assert.equal((await assign(admin)).status, 204);
     assert.equal((await assign(admin)).status, 409);
+    const row = (await directory()).find(x => x.email === email);
+    assert.equal(row.status, "Active");
+    assert.equal(row.books.length, 1);
+    assert.deepEqual(row.activity.map(x => x.action), ["Book assigned", "Signed in", "Invitation accepted", "Invitation resent", "Invitation sent"]);
     assert.equal((await list(publisher, "?view=staff")).length, 1);
     assert.deepEqual(await list(other, "?view=staff"), []);
     assert.equal((await call(path + "/pages/1/image?view=staff", other)).status, 404);

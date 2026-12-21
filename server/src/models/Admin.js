@@ -21,6 +21,11 @@ const adminSchema = new mongoose.Schema(
       enum: ["ADMIN", "PUBLISHER"],
     },
 
+    activity: {
+      type: [{ _id: false, action: String, actor: String, title: String, at: Date }],
+      default: undefined,
+      select: false,
+    },
     linkDigest: { type: String, select: false },
     linkExpiry: { type: Date, select: false },
     pendingInvite: { type: Boolean, default: false },

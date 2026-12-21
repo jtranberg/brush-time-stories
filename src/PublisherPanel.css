@@ -1,0 +1,29 @@
+.pub-panel {
+  margin: 2rem 0;
+  padding: clamp(1rem, 3vw, 2rem);
+  background: #fff;
+  color: #19394b;
+  border: 1px solid #dcebef;
+  border-radius: 24px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.pub-head, .pub-line { display: flex; gap: .8rem; flex-wrap: wrap; align-items: center; }
+.pub-head { justify-content: space-between; margin-bottom: 1rem; }
+.pub-panel h2 { margin: 0; font-size: 1.6rem; }
+.pub-panel button, .pub-panel summary { cursor: pointer; font: inherit; font-weight: 700; }
+.pub-panel summary { color: #126884; }
+.pub-head button, .pub-line button {
+  background: #e6f5fa; color: #163d55; padding: .65rem 1rem;
+  border: 0; border-radius: 999px; margin-left: auto;
+}
+.pub-panel button:disabled { opacity: .6; cursor: wait; }
+.pub-row { padding: 1rem 0; border-top: 1px solid #dcebef; }
+.pub-line { margin-bottom: .7rem; }
+.pub-line strong { min-width: 0; }
+.pub-state { background: #fff2cd; color: #78500b; padding: .3rem .8rem; border-radius: 999px; font-weight: 700; }
+.pub-state.Active { color: #115f49; background: #daf4e8; }
+.pub-state.Expired { color: #8b3742; background: #fee9ec; }
+.pub-panel time { color: #506675; }
+.pub-panel p { font-size: 1rem; margin: .6rem 0; }
+.pub-panel .user-auth-card { margin-top: 1rem; padding: 1rem; }

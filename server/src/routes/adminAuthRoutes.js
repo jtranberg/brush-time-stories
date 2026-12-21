@@ -1,3 +1,4 @@
+import { recordActivity } from "../services/publishers.js";
 import Story from "../models/Story.js";
 import express from "express";
 import Admin from "../models/Admin.js";
@@ -50,6 +51,7 @@ router.post("/login", async (req, res) => {
     }
 
     const token = createAdminToken(admin);
+    if (admin.role === "PUBLISHER") await recordActivity(admin._id, "Signed in", "Publisher");
 
     return res.json({
       success: true,
