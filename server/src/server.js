@@ -11,6 +11,7 @@ import mongoose from "mongoose";
 
 import { processPdf } from "./services/pdfProcessor.js";
 import { extractPdfText } from "./services/textExtractor.js";
+import { isEnabled, withPublisher } from "./services/publisherAccess.js";
 import { recordActivity } from "./services/publishers.js";
 import Admin from "./models/Admin.js";
 import Story from "./models/Story.js";
@@ -253,7 +254,7 @@ app.post(
    SAVE STORY TO MONGODB
    ----------------------------------------------------- */
 
-      const mongoStory = await Story.create({
+      const storyData = {
         storyId: storyManifest.id,
         title: storyManifest.title,
         originalName: storyManifest.originalName,
@@ -262,7 +263,10 @@ app.post(
         createdAt: storyManifest.createdAt,
         owner: req.admin._id,
         status: "draft",
-      });
+      };
+      const mongoStory = await withPublisher(req.admin, session =>
+        new Story(storyData).save({ session }));
+      if (!mongoStory) return res.status(403).json({ message: "Publisher access changed during upload." });
 
       if (req.admin.role === "PUBLISHER") await recordActivity(req.admin._id, "Uploaded", "Publisher", mongoStory.title);
       console.log(`Story saved to MongoDB: ${mongoStory.storyId}`);
@@ -342,11 +346,12 @@ app.post("/api/stories/:storyId/assign", requireStaff, onlyAdmin, async (req, re
     email: email.trim().toLowerCase(), role: "PUBLISHER",
   });
   if (!publisher) return res.status(404).json({ message: "No publisher found. Invite this email in the Publishers panel first." });
+  if (!isEnabled(publisher)) return res.status(409).json({ message: "Publisher access is disabled." });
   if (publisher.pendingInvite) return res.status(409).json({ message: "Invitation not accepted. Wait for activation or resend from Publishers." });
   // Only legacy or personally uploaded titles may be handed over.
-  const updated = await Story.findOneAndUpdate({
+  const updated = await withPublisher(publisher, session => Story.findOneAndUpdate({
     storyId: req.params.storyId, $or: [{ owner: null }, { owner: req.admin._id }],
-  }, { $set: { owner: publisher._id } });
+  }, { $set: { owner: publisher._id } }, { session }));
   if (!updated) return res.status(409).json({ message: "Book is missing or already assigned." });
   await recordActivity(publisher._id, "Book assigned", "Admin", updated.title);
   return res.sendStatus(204);

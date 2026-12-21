@@ -21,6 +21,7 @@ export function createAdminToken(admin) {
     {
       adminId: admin._id.toString(),
       role: admin.role,
+      accessVersion: admin.accessVersion ?? 0,
       version: admin.passwordChangedAt?.getTime() ?? 0,
     },
     process.env.JWT_SECRET,

@@ -21,6 +21,9 @@ const adminSchema = new mongoose.Schema(
       enum: ["ADMIN", "PUBLISHER"],
     },
 
+    accessState: { type: String, enum: ["enabled", "suspended", "revoked", "cancelled"], default: "enabled" },
+    accessVersion: { type: Number, default: 0 },
+    ownershipVersion: { type: Number, default: 0 },
     activity: {
       type: [{ _id: false, action: String, actor: String, title: String, at: Date }],
       default: undefined,

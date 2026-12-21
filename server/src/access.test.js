@@ -16,6 +16,7 @@ const { createAdminToken, createUserToken } = await import("./utils/auth.js");
 const { r2 } = await import("./services/r2Client.js");
 
 test("local role, ownership and recovery flows with simulated storage and email", async t => {
+  t.mock.method(Admin.db, "transaction", async callback => callback(null));
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => server.close());
@@ -87,6 +88,8 @@ test("local role, ownership and recovery flows with simulated storage and email"
   await t.test("publisher panel is administrator only", async () => {
     for (const token of [null, reader, other]) {
       assert.ok([401, 403].includes((await call("accounts/publishers", token)).status));
+      assert.ok([401, 403].includes((await call("accounts/publisher-access", token, "POST",
+        { email, action: "suspend", version: 0 })).status));
     }
     assert.equal((await directory()).length, 1);
   });
@@ -96,7 +99,7 @@ test("local role, ownership and recovery flows with simulated storage and email"
     assert.equal((await invite(admin)).status, 200);
     const pending = (await directory()).find(x => x.email === email);
     assert.equal(pending.status, "Pending");
-    assert.deepEqual(Object.keys(pending).sort(), ["activity", "books", "email", "status"]);
+    assert.deepEqual(Object.keys(pending).sort(), ["activity", "books", "email", "status", "version"]);
     assert.equal((await call(path + "/assign", admin, "POST", { email })).status, 409);
     assert.equal((await call(path + "/assign", admin, "POST", { email: "unknown@example.test" })).status, 404);
     const first = { ...Object.fromEntries(new URLSearchParams(mail[0].hash.slice(1))), password };

@@ -614,7 +614,7 @@ function AdminApp() {
           </p>
         </div>
 
-        {admin.role === "ADMIN" && <PublisherPanel stories={stories} />}
+        {admin.role === "ADMIN" && <PublisherPanel stories={stories} onOwnershipChange={loadStories} />}
         <StoryUpload onUploadComplete={() => loadStories(false)} />
 
         <div className="story-library">

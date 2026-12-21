@@ -15,7 +15,7 @@ export async function recordActivity(id, action, actor, title) {
 
 export async function publishers(req, res) {
   const accounts = await Admin.find({ role: "PUBLISHER" })
-    .select("email pendingInvite +linkExpiry +activity").sort({ email: 1 }).lean();
+    .select("email pendingInvite accessState accessVersion +linkExpiry +activity").sort({ email: 1 }).lean();
   const books = await Story.find({ owner: { $in: accounts.map(a => a._id) } })
     .select("owner title status").sort({ title: 1 }).lean();
   const grouped = new Map();
@@ -26,7 +26,9 @@ export async function publishers(req, res) {
   }
   res.json({ publishers: accounts.map(account => ({
     email: account.email,
-    status: !account.pendingInvite ? "Active" : account.linkExpiry > new Date() ? "Pending" : "Expired",
+    version: account.accessVersion ?? 0,
+    status: ({ suspended: "Suspended", revoked: "Revoked", cancelled: "Cancelled" })[account.accessState] ||
+      (!account.pendingInvite ? "Active" : account.linkExpiry > new Date() ? "Pending" : "Expired"),
     books: grouped.get(String(account._id)) || [],
     activity: (account.activity || []).slice().reverse().map(({ action, actor, title, at }) =>
       ({ action, actor, title, at })),

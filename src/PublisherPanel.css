@@ -27,3 +27,13 @@
 .pub-panel time { color: #506675; }
 .pub-panel p { font-size: 1rem; margin: .6rem 0; }
 .pub-panel .user-auth-card { margin-top: 1rem; padding: 1rem; }
+.pub-controls { margin-left: auto; display: flex; flex-wrap: wrap; gap: .5rem; }
+.pub-controls button { margin: 0; }
+.pub-controls [data-action="revoke"], .pub-controls [data-action="cancel"],
+.pub-state.Revoked { background: #fae6e6; color: #892933; }
+.pub-state.Suspended { background: #ffebd7; color: #874008; }
+.pub-state.Cancelled { background: #e8edf1; color: #425466; }
+@media (max-width: 580px) {
+  .pub-controls { width: 100%; }
+  .pub-controls button { font-size: .9rem; }
+}

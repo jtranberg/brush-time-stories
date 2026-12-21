@@ -1,4 +1,5 @@
 import { randomBytes, createHash } from "node:crypto";
+import { enabled, changeAccess, isEnabled, revision } from "../services/publisherAccess.js";
 import { publishers, recordActivity } from "../services/publishers.js";
 import express from "express";
 import User from "../models/User.js";
@@ -40,6 +41,7 @@ async function issue(Model, account, invite) {
     new URLSearchParams({ token, kind: staff ? "staff" : "reader", mode: invite ? "invite" : "reset" });
   const linkDigest = digest(token);
   const result = await Model.updateOne({
+    ...(Model === Admin ? { ...enabled, accessVersion: revision(account.accessVersion) } : {}),
     _id: account._id, passwordHash: account.passwordHash,
     pendingInvite: invite ? true : { $ne: true },
   }, { $set: { linkDigest, linkExpiry: new Date(Date.now() + minutes * 60000) } });
@@ -61,6 +63,7 @@ async function issue(Model, account, invite) {
   }
 }
 
+router.post("/publisher-access", requireStaff, onlyAdmin, changeAccess);
 router.get("/publishers", requireStaff, onlyAdmin, publishers);
 
 router.post("/invite", requireStaff, onlyAdmin, throttle, async (req, res) => {
@@ -68,6 +71,13 @@ router.post("/invite", requireStaff, onlyAdmin, throttle, async (req, res) => {
   const email = normalize(req.body?.email);
   if (!valid(email)) return res.sendStatus(400);
   let account = await Admin.findOne({ email });
+  if (account?.accessState === "cancelled" && account.role === "PUBLISHER" && req.body.reinvite === true) {
+    const passwordHash = await hashPassword(randomBytes(32).toString("hex"));
+    account = await Admin.findOneAndUpdate({ _id: account._id, role: "PUBLISHER", accessState: "cancelled" },
+      { $set: { accessState: "enabled", pendingInvite: true, passwordHash }, $inc: { accessVersion: 1 } }, { returnDocument: "after" });
+    if (!account) return res.status(409).json({ message: "Refresh publisher status." });
+  }
+  if (account && !isEnabled(account)) return res.status(409).json({ message: "Access disabled. Check the Publishers panel." });
   if (account && (!account.pendingInvite || account.role !== "PUBLISHER")) {
     return res.status(409).json({ message: "Staff account already active. Use password recovery." });
   }
@@ -85,7 +95,7 @@ router.post("/forgot-password", throttle, (req, res) => {
   const Model = req.body?.kind === "staff" ? Admin : User;
   res.status(202).json({ message: "If an active account matches, check your email for a 20-minute link." });
   if (!valid(email) || limited("mail:" + Model.modelName + digest(email), 3)) return;
-  Model.findOne({ email, pendingInvite: { $ne: true } })
+  Model.findOne({ email, ...(Model === Admin ? enabled : {}), pendingInvite: { $ne: true } })
     .then(account => account && issue(Model, account, false))
     .catch(() => console.error("Password recovery delivery failed"));
 });
@@ -97,7 +107,7 @@ router.post("/reset-password", throttle, async (req, res) => {
     return res.status(400).json({ message: "Choose at least 12 characters and at most 72 UTF-8 bytes." });
   const invalid = () => res.status(400).json({ message: "Invalid or expired link. Request a new one." });
   if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) return invalid();
-  const match = { linkDigest: digest(token), pendingInvite: mode === "invite" ? true : { $ne: true } };
+  const match = { ...(Model === Admin ? enabled : {}), linkDigest: digest(token), pendingInvite: mode === "invite" ? true : { $ne: true } };
   if (!await Model.exists({ ...match, linkExpiry: { $gt: new Date() } })) return invalid();
   const passwordHash = await hashPassword(password);
   const updated = await Model.findOneAndUpdate({ ...match, linkExpiry: { $gt: new Date() } },

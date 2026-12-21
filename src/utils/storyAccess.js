@@ -8,7 +8,7 @@ export function authorization(staff = false) {
 export async function accountRequest(action, data) {
   const response = await fetch(api + "/api/accounts/" + action, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...(action === "invite" ? authorization(true) : {}) },
+    headers: { "Content-Type": "application/json", ...(["invite", "publisher-access"].includes(action) ? authorization(true) : {}) },
     body: JSON.stringify(data),
   });
   const result = await response.json();

@@ -3,7 +3,17 @@ import Accounts from "./Accounts";
 import { api, authorization, accountRequest } from "./utils/storyAccess";
 import "./PublisherPanel.css";
 
-export default function PublisherPanel({ stories }) {
+const controls = {
+  Pending: ["resend", "cancel"], Expired: ["resend", "cancel"],
+  Active: ["suspend", "revoke"], Suspended: ["reinstate", "revoke"],
+  Cancelled: ["reinvite"], Revoked: [],
+};
+const labels = {
+  resend: "Resend invitation", cancel: "Cancel invitation", reinvite: "Invite again",
+  suspend: "Suspend", reinstate: "Reinstate", revoke: "Revoke",
+};
+
+export default function PublisherPanel({ stories, onOwnershipChange }) {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -41,14 +51,33 @@ export default function PublisherPanel({ stories }) {
     };
   }, [stories, version]);
 
-  async function resend(email) {
-    if (!window.confirm("Send a new invitation to " + email + "? The previous link will stop working.")) return;
+  async function manage(row, action) {
+    const { email, version } = row;
+    const messages = {
+      suspend: "Block access immediately? Books stay assigned and publication is unchanged.",
+      reinstate: "Restore access to assigned books? A new sign-in will be required.",
+      cancel: "Cancel the invitation and invalidate its link?",
+      resend: "Send a replacement invitation? The previous link will stop working.",
+      reinvite: "Create a new invitation for this cancelled account?",
+    };
+    if (action === "revoke") {
+      const prompt = "Permanently revoke access for " + email + "? All " + row.books.length +
+        " books will return to administrator control. Published books stay published. " +
+        "This cannot be undone. Type the publisher email to confirm.";
+      if (window.prompt(prompt)?.trim() !== email) return;
+    } else if (!window.confirm(email + "\n\n" + messages[action])) return;
     setBusy(true);
     setNotice("");
     try {
-      setNotice(await accountRequest("invite", { email }));
+      const message = ["resend", "reinvite"].includes(action)
+        ? await accountRequest("invite", { email, reinvite: action === "reinvite" })
+        : await accountRequest("publisher-access", {
+          action, email, version, confirm: action === "revoke" ? email : undefined,
+        });
+      setNotice(message);
+      if (action === "revoke") await onOwnershipChange(false);
     } catch (err) {
-      setNotice(err.message || "Invitation could not be sent.");
+      setNotice(err.message || "Unable to complete the request.");
     } finally {
       setBusy(false);
       refresh();
@@ -67,8 +96,11 @@ export default function PublisherPanel({ stories }) {
         <strong>{row.email}</strong>
         <span className={"pub-state " + row.status}>{row.status}</span>
         <span>{row.books.length} {row.books.length === 1 ? "book" : "books"} owned</span>
-        {row.status !== "Active" && <button type="button" disabled={busy}
-          onClick={() => resend(row.email)}>Resend invitation</button>}
+        <div className="pub-controls">
+          {(controls[row.status] || []).map(action =>
+            <button key={action} type="button" disabled={busy} data-action={action}
+              onClick={() => manage(row, action)}>{labels[action]}</button>)}
+        </div>
       </div>
       <details>
         <summary>Books and recent activity</summary>

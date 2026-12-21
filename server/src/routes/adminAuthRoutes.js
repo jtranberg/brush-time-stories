@@ -1,6 +1,7 @@
 import { recordActivity } from "../services/publishers.js";
 import Story from "../models/Story.js";
 import express from "express";
+import { isEnabled } from "../services/publisherAccess.js";
 import Admin from "../models/Admin.js";
 import requireAdmin from "../middleware/requireAdmin.js";
 import {
@@ -31,7 +32,7 @@ router.post("/login", async (req, res) => {
       email: email.toLowerCase().trim(),
     });
 
-    if (!admin || admin.pendingInvite) {
+    if (!admin || !isEnabled(admin) || admin.pendingInvite) {
       return res.status(401).json({
         success: false,
         message: "Invalid email or password.",
