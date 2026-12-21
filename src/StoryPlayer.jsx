@@ -33,6 +33,14 @@ function StoryPlayer() {
 
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
+  const playback = useRef({ generation: 0, timeout: null });
+
+  function stopPlayback() {
+    playback.current.generation += 1;
+    clearTimeout(playback.current.timeout);
+    window.speechSynthesis.cancel();
+  }
+
   const timerRef = useRef(null);
   const voicesRef = useRef([]);
 
@@ -89,6 +97,7 @@ function StoryPlayer() {
       voicesRef.current = window.speechSynthesis.getVoices();
     };
 
+    const session = playback.current;
     loadVoices();
 
     window.speechSynthesis.addEventListener("voiceschanged", loadVoices);
@@ -96,6 +105,8 @@ function StoryPlayer() {
     return () => {
       window.speechSynthesis.removeEventListener("voiceschanged", loadVoices);
 
+      session.generation += 1;
+      clearTimeout(session.timeout);
       window.speechSynthesis.cancel();
     };
   }, []);
@@ -139,8 +150,34 @@ function StoryPlayer() {
 
     const page = story.pages?.[pageIndex];
 
+    const generation = playback.current.generation;
+    const active = () => playback.current.generation === generation;
+    const later = (callback, ms) => {
+      playback.current.timeout = setTimeout(() => {
+        if (active()) callback();
+      }, ms);
+    };
+    const hasIntro = /Published by Toothbrush Publications/i.test(story.pages[1]?.text)
+      && /^Toothbrush Stories/i.test(story.pages[2]?.text);
+    const finishPage = () => {
+      if (!active()) return;
+      // Keep copyright and brushing instructions accessible with manual navigation.
+      const next = hasIntro && pageIndex < 3 ? 3 : pageIndex + 1;
+      if (next >= story.pages.length) {
+        setIsPlaying(false);
+        return;
+      }
+      setCurrentPageIndex(next);
+      later(() => speakPage(next), 300);
+    };
+    if (hasIntro && (pageIndex === 1 || pageIndex === 2)) {
+      setIsPlaying(true);
+      finishPage();
+      return;
+    }
     if (!page?.text?.trim()) {
-      setIsPlaying(false);
+      setIsPlaying(true);
+      later(finishPage, 2000);
       return;
     }
 
@@ -174,21 +211,6 @@ function StoryPlayer() {
       voicesRef.current.find((voice) => voice.lang.startsWith("en")) ||
       null;
 
-    const finishPage = () => {
-      const nextPageIndex = pageIndex + 1;
-
-      if (nextPageIndex >= story.pages.length) {
-        setIsPlaying(false);
-        return;
-      }
-
-      setCurrentPageIndex(nextPageIndex);
-
-      setTimeout(() => {
-        speakPage(nextPageIndex);
-      }, 300);
-    };
-
     const speakBody = () => {
       if (!body) {
         finishPage();
@@ -208,6 +230,7 @@ function StoryPlayer() {
       bodyUtterance.onend = finishPage;
 
       bodyUtterance.onerror = (event) => {
+        if (!active()) return;
         console.error("Narration error:", event);
 
         setIsPlaying(false);
@@ -233,12 +256,11 @@ function StoryPlayer() {
       titleUtterance.volume = 1;
 
       titleUtterance.onend = () => {
-        setTimeout(() => {
-          speakBody();
-        }, 700);
+        if (active()) later(speakBody, 700);
       };
 
       titleUtterance.onerror = (event) => {
+        if (!active()) return;
         console.error("Narration error:", event);
 
         setIsPlaying(false);
@@ -268,13 +290,13 @@ function StoryPlayer() {
       console.warn("Fullscreen could not be started:", error);
     }
 
-    window.speechSynthesis.cancel();
+    stopPlayback();
 
     speakPage(currentPageIndex);
   }
 
   function handlePause() {
-    window.speechSynthesis.cancel();
+    stopPlayback();
 
     setIsPlaying(false);
   }
@@ -284,7 +306,7 @@ function StoryPlayer() {
       return;
     }
 
-    window.speechSynthesis.cancel();
+    stopPlayback();
 
     setIsPlaying(false);
 
@@ -300,7 +322,7 @@ function StoryPlayer() {
       return;
     }
 
-    window.speechSynthesis.cancel();
+    stopPlayback();
 
     setIsPlaying(false);
 
@@ -308,7 +330,7 @@ function StoryPlayer() {
   }
 
   function handleRestart() {
-    window.speechSynthesis.cancel();
+    stopPlayback();
 
     setCurrentPageIndex(0);
     setElapsedSeconds(0);
@@ -349,7 +371,7 @@ function StoryPlayer() {
 
   const progress = Math.min((elapsedSeconds / storyDuration) * 100, 100);
 
-  const hasNarration = Boolean(currentPage.text?.trim());
+  const hasNarration = story.pages.some((page) => page.text?.trim());
 
   return (
     <main className="story-player-shell">

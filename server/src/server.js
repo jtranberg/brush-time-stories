@@ -322,21 +322,13 @@ app.post(
       }
 
       /* -----------------------------------------------------
-         DEBUG PAGE TEXT
-         ----------------------------------------------------- */
-
-      storyPages.forEach((page) => {
-        console.log(`Page ${page.id}: ${page.text || "[No text found]"}`);
-      });
-
-      /* -----------------------------------------------------
          BUILD STORY MANIFEST
          ----------------------------------------------------- */
 
       const storyManifest = {
         id: storyId,
 
-        title: path.parse(req.file.originalname).name.replace(/[_-]+/g, " "),
+        title: extractedPages[0]?.title || path.parse(req.file.originalname).name.replace(/[_-]+/g, " "),
 
         originalName: req.file.originalname,
 
