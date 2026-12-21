@@ -346,7 +346,7 @@ function Home() {
 
   <div className="home-footer-credit">
     <span>
-      Stories by <strong>Robert Haugen</strong>
+      Stories by <strong>Robert Haugen and more authors coming soon</strong>
     </span>
 
     <span>Designed and developed by App Intelligence</span>
