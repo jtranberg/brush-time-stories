@@ -3,6 +3,7 @@ import { authorization } from "./utils/storyAccess";
 import { useEffect, useState } from "react";
 import { getCurrentUser, userLogout } from "./utils/userAuth";
 import "./Home.css";
+import "./Network.css";
 
 const API_URL =
   import.meta.env.VITE_API_URL ||
@@ -24,6 +25,44 @@ function getAssetUrl(assetPath) {
 function Home() {
   const [stories, setStories] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [authors, setAuthors] = useState([]);
+  const [authorFilter, setAuthorFilter] = useState("all");
+  const [networkError, setNetworkError] = useState("");
+  const [networkLoading, setNetworkLoading] = useState(true);
+  const [busyAuthor, setBusyAuthor] = useState(null);
+  const authorById = new Map(authors.map(author => [author.id, author]));
+  const visibleStories = stories.filter(story =>
+    authorFilter === "all" ||
+    (authorFilter === "liked" ? authorById.get(story.authorId)?.liked : story.authorId === authorFilter));
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(API_URL + "/api/network/authors", { headers: authorization(), signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error("Unable to load the author network. Please refresh.");
+        return response.json();
+      })
+      .then(data => { if (!controller.signal.aborted) setAuthors(data.authors || []); })
+      .catch(error => { if (!controller.signal.aborted) setNetworkError(error.message); })
+      .finally(() => { if (!controller.signal.aborted) setNetworkLoading(false); });
+    return () => controller.abort();
+  }, []);
+
+  async function toggleAuthor(author) {
+    if (busyAuthor) return;
+    setBusyAuthor(author.id);
+    setNetworkError("");
+    try {
+      const response = await fetch(API_URL + "/api/network/authors/" + encodeURIComponent(author.id) + "/like", {
+        method: "PUT", headers: { ...authorization(), "Content-Type": "application/json" },
+        body: JSON.stringify({ liked: !author.liked }),
+      });
+      if (!response.ok) throw new Error("Unable to update favourite. Please try again.");
+      const { liked } = await response.json();
+      setAuthors(rows => rows.map(row => row.id === author.id ? { ...row, liked } : row));
+    } catch (error) { setNetworkError(error.message); }
+    finally { setBusyAuthor(null); }
+  }
 
   const [user, setUser] = useState(null);
   const [checkingUser, setCheckingUser] = useState(true);
@@ -258,6 +297,24 @@ function Home() {
           <p>Choose a story, grab the toothbrush, and press play.</p>
         </div>
 
+        <div className="author-network">
+          <div className="author-network-heading">
+            <h3>Find your favourite storytellers</h3>
+            <p>Save the authors you love and explore their stories.</p>
+          </div>
+          <div className="author-filters" role="group" aria-label="Filter stories">
+            <button type="button" aria-pressed={authorFilter === "all"} onClick={() => setAuthorFilter("all")}>All stories</button>
+            <button type="button" aria-pressed={authorFilter === "liked"} onClick={() => setAuthorFilter("liked")} disabled={networkLoading}>♥ Favourite authors</button>
+          </div>
+          {authors.length > 0 && <div className="author-directory">
+            {authors.map(author => <div className="author-chip" key={author.id}>
+              <button type="button" className="author-name" aria-pressed={authorFilter === author.id} onClick={() => setAuthorFilter(authorFilter === author.id ? "all" : author.id)}>{author.name}</button>
+              <button type="button" className="author-heart" aria-label={(author.liked ? "Unlike " : "Like ") + author.name} aria-pressed={author.liked} disabled={!!busyAuthor} onClick={() => toggleAuthor(author)}>{author.liked ? "♥" : "♡"}</button>
+            </div>)}
+          </div>}
+          {networkLoading && <p role="status">Loading authors…</p>}
+          {networkError && <p role="alert">{networkError}</p>}
+        </div>
         {loading && (
           <div className="home-empty-state">Loading story time...</div>
         )}
@@ -275,9 +332,12 @@ function Home() {
           </div>
         )}
 
-        {!loading && stories.length > 0 && (
+        {!loading && stories.length > 0 && visibleStories.length === 0 && (
+          <div className="home-empty-state"><h3>No stories in this collection yet.</h3><p>Like a storyteller or return to all stories.</p></div>
+        )}
+        {!loading && visibleStories.length > 0 && (
           <div className="home-story-grid">
-            {stories.map((story) => {
+            {visibleStories.map((story) => {
               const coverImage = story.pages?.[0]?.image;
 
               return (
@@ -298,6 +358,10 @@ function Home() {
                       </p>
 
                       <h3>{story.title}</h3>
+                      {authorById.has(story.authorId) && <div className="story-author">
+                        <button type="button" className="author-name" onClick={() => setAuthorFilter(story.authorId)}>By {authorById.get(story.authorId).name}</button>
+                        <button type="button" className="author-heart" aria-label={(authorById.get(story.authorId).liked ? "Unlike " : "Like ") + authorById.get(story.authorId).name} aria-pressed={authorById.get(story.authorId).liked} disabled={!!busyAuthor} onClick={() => toggleAuthor(authorById.get(story.authorId))}>{authorById.get(story.authorId).liked ? "♥" : "♡"}</button>
+                      </div>}
 
                       <p>A little adventure for a brighter smile.</p>
                     </div>

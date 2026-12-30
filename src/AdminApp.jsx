@@ -1,3 +1,4 @@
+import AuthorAdmin from "./AuthorAdmin";
 import PublisherPanel from "./PublisherPanel";
 import StoryImage from "./StoryImage";
 import { authorization } from "./utils/storyAccess";
@@ -615,6 +616,7 @@ function AdminApp() {
         </div>
 
         {admin.role === "ADMIN" && <PublisherPanel stories={stories} onOwnershipChange={loadStories} />}
+        {admin.role === "ADMIN" && <AuthorAdmin stories={stories} onChange={loadStories} />}
         <StoryUpload onUploadComplete={() => loadStories(false)} />
 
         <div className="story-library">

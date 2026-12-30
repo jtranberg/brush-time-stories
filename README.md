@@ -174,3 +174,11 @@ Brush. Listen. Smile.
 That README now actually tells someone **what you built, how it works, why PDF.js is there, how production is wired, and where the project is heading**.
 
 And I’d definitely include **duplicate handling** and **persistent production storage** in Planned Improvements — those six copies of Toby just revealed our next two real product requirements. 😄
+### Author network and help
+
+- Administrators: sign in to the admin dashboard, create an author in **Author network**, then select that author's name beside each of their books. Existing books are left unattributed until verified by an administrator. Existing publisher ownership and publication status are unchanged.
+- Readers: like or unlike authors in the story library, select an author to see their published titles, or select **Favourite authors**. Preferences are private to the reader account. A previously liked author can be removed even after their stories are unpublished.
+- Authors are stored independently of publishers. This first version supports one author per story and an administrator-maintained directory; no child profiles, public follower lists or messaging are added.
+- The **Need help?** chat is a local, rule-based FAQ for families; it doesn't send or persist typed text or use a language model.
+- No new environment variables are required. Deploy the API before the frontend. The new Author collection and optional fields use the existing MongoDB connection. Verify index creation in environments where automatic indexing is disabled.
+- Run `node --test server/src/*.test.js src/utils/brushHelp.test.js` and `npm run build`. The optional disposable-replica-set test requires `BRUSH_TEST_REPLICA`.

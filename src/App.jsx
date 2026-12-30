@@ -3,6 +3,7 @@ import Accounts from "./Accounts";
 import Notice from "./Notice";
 import AdminApp from "./AdminApp";
 import Home from "./Home";
+import BrushHelp from "./BrushHelp";
 import StoryPlayer from "./StoryPlayer";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -79,8 +80,8 @@ function Routes() {
   }
 
   if (path.startsWith("/story/")) {
-    return <StoryPlayer />;
+    return <><StoryPlayer /><BrushHelp /></>;
   }
 
-  return <Home />;
+  return <><Home /><BrushHelp /></>;
 }

@@ -31,6 +31,7 @@ import { requireStaff, onlyAdmin, readStory, visibility } from "./middleware/acc
 import accounts, { throttle } from "./routes/accounts.js";
 import adminAuthRoutes from "./routes/adminAuthRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
+import authorRoutes from "./routes/authors.js";
 
 const app = express();
 const PORT = process.env.PORT || 5050;
@@ -92,6 +93,7 @@ app.use(["/api/auth/login", "/api/admin/auth/login", "/api/auth/register"], thro
 app.use("/api/accounts", accounts);
 app.use("/api/admin/auth", adminAuthRoutes);
 app.use("/api/auth", authRoutes);
+app.use("/api/network", authorRoutes);
 
 /* =========================================================
    MULTER STORAGE
@@ -446,6 +448,7 @@ app.get("/api/stories", readStory, async (req, res, next) => {
       ...(req.admin?.role === "ADMIN" ? {
         assignable: !story.owner || String(story.owner) === String(req.admin._id),
       } : {}),
+      authorId: story.author ? String(story.author) : null,
       title: story.title, pageCount: story.pageCount, status: story.status,
       id: story.storyId,
 

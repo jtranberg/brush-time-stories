@@ -29,6 +29,7 @@ const storyPageSchema = new mongoose.Schema(
 
 const storySchema = new mongoose.Schema(
   {
+    author: { type: mongoose.Schema.Types.ObjectId, ref: "Author", default: null, index: true },
     owner: { type: mongoose.Schema.Types.ObjectId, ref: "Admin", index: true },
     storyId: {
       type: String,

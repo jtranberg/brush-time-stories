@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 
 const userSchema = new mongoose.Schema(
   {
+    likedAuthors: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Author" }], default: [] },
     email: {
       type: String,
       required: true,
